@@ -1,6 +1,6 @@
 # Design decisions
 
-This page is for contributors. It records the decisions that shape the library: what was chosen, what it gains, what it costs, the strongest alternative and the condition that would reopen the decision.
+For contributors. This page records the decisions that shape the library: what was chosen, what it gains, what it costs, the strongest alternative and the condition that would reopen the decision.
 
 Version 3.0.0 made the library behave like `reflect-metadata` 0.2.2 on every operation both have. Several decisions of earlier versions changed for that reason, and this page records the new ones.
 
@@ -58,7 +58,7 @@ Earlier versions listed "no global side effect" as a reason for their design. Ve
 
 ## Nested maps instead of string composite keys
 
-**Decision.** `storage` maps each target to a `TargetMetadata` with nested maps: member, parameter index, key ([Storage model](storage-model.md)).
+**Decision.** `storage` maps each target to a `TargetMetadata` with nested maps: member, parameter index, key ([Storage model](../../reference/internals/storage-model.md)).
 
 **Gains.** Symbols keep their identity, a `|` collides with nothing and no string is built per call.
 
@@ -82,11 +82,11 @@ Earlier versions listed "no global side effect" as a reason for their design. Ve
 
 ## No lookup cache
 
-**Decision.** Reads walk the prototype chain every time ([How metadata lookup works](../how-lookup-works.md#there-is-no-cache)).
+**Decision.** Reads walk the prototype chain every time ([About metadata lookup](../metadata-lookup.md#why-there-is-no-cache)).
 
 **Gains.** Every read reflects every write and delete on the target or on any object of its chain, and every `Object.setPrototypeOf`. There is no invalidation to get wrong.
 
-**Costs.** A read costs map operations per chain level. [hypothesis] That cost is small at typical depths (5 or less). No benchmark exists.
+**Costs.** A read costs map operations per chain level. The expectation is that this stays small at typical depths (5 or less), but no benchmark measures it.
 
 **Alternative.** A store-wide version counter: every write increments it, and a cache entry is valid only with the current version. It also needs a prototype-change signal, which the language does not give.
 

@@ -1,21 +1,19 @@
 # API
 
-All names are exported from the package root:
+Every name is exported from the package root:
 
 ```ts
-import { Reflect, ReflectMetadata, MetadataContainer } from '@esliph/metadata'
+import { Reflect, ReflectMetadata, MetadataContainer, decorate } from '@esliph/metadata'
 ```
 
-| Export                                                                                          | Kind                       | Page section                            |
+| Export                                                                                          | Kind                       | Section                                 |
 | ----------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------- |
 | `Reflect`                                                                                       | `ReflectMetadata` instance | [Reflect](#reflect)                     |
 | `ReflectMetadata`                                                                               | class                      | [ReflectMetadata](#reflectmetadata)     |
-| `MetadataContainer`                                                                             | class                      | [MetadataContainer](#metadatacontainer) |
 | `decorate`                                                                                      | function                   | [decorate](#decorate)                   |
+| `MetadataContainer`                                                                             | class                      | [MetadataContainer](#metadatacontainer) |
 | `MetadataTarget`, `MetadataKey`, `MetadataValue`, `PropertyKey`                                 | types                      | [Types](#types)                         |
 | `ReflectMetadataException`, `InvalidTargetReflectMetadataException`, `ReflectMetadataErrorCode` | classes, enum              | [Exceptions](exceptions.md)             |
-
-Importing the package defines `Symbol.metadata` when the runtime lacks it. This is the only global side effect.
 
 ## Reflect
 
@@ -23,28 +21,30 @@ Importing the package defines `Symbol.metadata` when the runtime lacks it. This 
 const Reflect: ReflectMetadata
 ```
 
-The global store, created once when the package loads. Importing it hides the native `Reflect` in the importing module; rename it with `import { Reflect as Metadata } from '@esliph/metadata'` to keep both.
+The global store, created when the package loads. Importing it hides the native `Reflect` in the importing module. `import { Reflect as Metadata } from '@esliph/metadata'` keeps both.
 
 ## ReflectMetadata
 
 ```ts
-class ReflectMetadata
+class ReflectMetadata {
+  constructor()
+}
 ```
 
-A metadata store. Each instance owns a separate `MetadataContainer`.
+A metadata store. Each instance has its own storage.
 
-Common parameters of the storage methods:
+### Common parameters
 
-| Parameter        | Type                                   | Description                                                                                 |
-| ---------------- | -------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `key`            | `any`                                  | Metadata key. Keys are compared like `Map` keys.                                            |
-| `target`         | `Function \| Object`                   | Any object or function, used as given. See [Metadata locations](metadata-locations.md).     |
-| `propertyKey`    | `string \| symbol \| number`, optional | Member name. A number becomes a string, so `1` and `'1'` are the same member.               |
-| `parameterIndex` | `number`, optional, last argument      | Zero-based parameter index. Without `propertyKey`, it selects a constructor parameter.      |
+| Parameter        | Type                                   | Description                                                                                         |
+| ---------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `key`            | `any`                                  | Metadata key. Keys are compared like `Map` keys.                                                    |
+| `target`         | `Function \| Object`                   | The object that holds the metadata, used as given. See [Metadata locations](metadata-locations.md). |
+| `propertyKey`    | `string \| symbol \| number`, optional | Member name. A number becomes a string: `1` and `'1'` are the same member.                          |
+| `parameterIndex` | `number`, optional, last argument      | Zero-based parameter position. Without `propertyKey`, a constructor parameter.                      |
 
-Without `parameterIndex`, every method behaves as in `reflect-metadata` 0.2.2: same result, or both throw a `TypeError`. Every storage method throws [`InvalidTargetReflectMetadataException`](exceptions.md) when `target` is not an object or a function.
+Every storage method throws [`InvalidTargetReflectMetadataException`](exceptions.md#invalidtargetreflectmetadataexception) when `target` is not an object or a function.
 
-The examples below use the global `Reflect` from this package and these classes:
+The examples use these classes:
 
 ```ts
 import { Reflect } from '@esliph/metadata'
@@ -59,7 +59,7 @@ class AdminService extends UserService {}
 defineMetadata(key: MetadataKey, value: MetadataValue, target: MetadataTarget, propertyKey?: PropertyKey, parameterIndex?: number): void
 ```
 
-Stores `value` at the location, replacing any previous value under `key`. A value of `undefined` counts as present.
+Stores `value` under `key` at the location and replaces any previous value. `undefined` is stored as a value.
 
 ```ts
 Reflect.defineMetadata('role', 'service', UserService)
@@ -71,10 +71,10 @@ Reflect.defineMetadata('role', 'service', UserService)
 getMetadata(key: MetadataKey, target: MetadataTarget, propertyKey?: PropertyKey, parameterIndex?: number): any
 ```
 
-Returns the value at the location or, if the key is not present, the first value found along the prototype chain. Returns `undefined` when no level has the key. A key that is present with the value `undefined` stops the walk. Every call reads the current state: there is no cache.
+Returns the value of `key` at the location. When the location does not hold `key`, returns the value at the first level of the prototype chain that holds it, or `undefined` when no level does. A key stored with the value `undefined` ends the search.
 
 ```ts
-Reflect.getMetadata('role', AdminService) // 'service', inherited from UserService
+Reflect.getMetadata('role', AdminService) // 'service'
 ```
 
 ### getOwnMetadata
@@ -83,7 +83,7 @@ Reflect.getMetadata('role', AdminService) // 'service', inherited from UserServi
 getOwnMetadata(key: MetadataKey, target: MetadataTarget, propertyKey?: PropertyKey, parameterIndex?: number): any
 ```
 
-Returns the value stored at the location itself, or `undefined`. Does not read the prototype chain.
+Returns the value of `key` at the location, or `undefined`. Does not read the prototype chain.
 
 ```ts
 Reflect.getOwnMetadata('role', AdminService) // undefined
@@ -95,7 +95,11 @@ Reflect.getOwnMetadata('role', AdminService) // undefined
 hasMetadata(key: MetadataKey, target: MetadataTarget, propertyKey?: PropertyKey, parameterIndex?: number): boolean
 ```
 
-Returns `true` when the key is present at the location or at any level of the prototype chain.
+Returns `true` when the location or any level of its prototype chain holds `key`, with any value, `undefined` included.
+
+```ts
+Reflect.hasMetadata('role', AdminService) // true
+```
 
 ### hasOwnMetadata
 
@@ -103,7 +107,11 @@ Returns `true` when the key is present at the location or at any level of the pr
 hasOwnMetadata(key: MetadataKey, target: MetadataTarget, propertyKey?: PropertyKey, parameterIndex?: number): boolean
 ```
 
-Returns `true` when the key is present at the location itself, even if its value is `undefined`.
+Returns `true` when the location holds `key`, with any value, `undefined` included.
+
+```ts
+Reflect.hasOwnMetadata('role', AdminService) // false
+```
 
 ### getMetadataKeys
 
@@ -111,12 +119,12 @@ Returns `true` when the key is present at the location itself, even if its value
 getMetadataKeys(target: MetadataTarget, propertyKey?: PropertyKey, parameterIndex?: number): any[]
 ```
 
-Returns the keys at the location, then the keys of each prototype level, without duplicates. Own keys come first, in insertion order.
+Returns the keys at the location in insertion order, followed by the keys of each level of the prototype chain. Each key appears once.
 
 ```ts
-Reflect.defineMetadata('kind', 'admin', AdminService)
+Reflect.defineMetadata('scope', 'admin', AdminService)
 
-Reflect.getMetadataKeys(AdminService) // ['kind', 'role']
+Reflect.getMetadataKeys(AdminService) // ['scope', 'role']
 ```
 
 ### getOwnMetadataKeys
@@ -125,10 +133,10 @@ Reflect.getMetadataKeys(AdminService) // ['kind', 'role']
 getOwnMetadataKeys(target: MetadataTarget, propertyKey?: PropertyKey, parameterIndex?: number): any[]
 ```
 
-Returns the keys stored at the location itself, in insertion order.
+Returns the keys at the location, in insertion order.
 
 ```ts
-Reflect.getOwnMetadataKeys(AdminService) // ['kind']
+Reflect.getOwnMetadataKeys(AdminService) // ['scope']
 ```
 
 ### deleteMetadata
@@ -137,34 +145,16 @@ Reflect.getOwnMetadataKeys(AdminService) // ['kind']
 deleteMetadata(key: MetadataKey, target: MetadataTarget, propertyKey?: PropertyKey, parameterIndex?: number): boolean
 ```
 
-Removes the key at the location and returns `true`. Returns `false` when the key was not there. Values on other levels of the prototype chain stay.
+Removes `key` from the location and returns `true`, or returns `false` when the location does not hold `key`. Other levels of the prototype chain are not changed.
 
 ```ts
-Reflect.deleteMetadata('kind', AdminService) // true
-Reflect.deleteMetadata('kind', AdminService) // false
+Reflect.deleteMetadata('scope', AdminService) // true
+Reflect.deleteMetadata('scope', AdminService) // false
 ```
 
 ### decorate
 
-```ts
-decorate(decorators: ClassDecorator[], target: Function): Function
-decorate(decorators: (PropertyDecorator | MethodDecorator)[], target: Object, propertyKey: PropertyKey, attributes?: PropertyDescriptor | null): PropertyDescriptor | undefined
-```
-
-Applies `decorators` from last to first, with the call shape of `reflect-metadata`'s `decorate`. It is a plain function call and does not need `experimentalDecorators`. Also exported as a function from the package root.
-
-- Class form: each decorator receives the target. A return value other than `null` or `undefined` must be a function and replaces the target. Returns the final target.
-- Member form: each decorator receives `(target, propertyKey, descriptor)`. A return value other than `null` or `undefined` must be an object and replaces the descriptor. `null` attributes count as `undefined`. Returns the final descriptor.
-
-```ts
-const log: string[] = []
-
-Reflect.decorate([() => void log.push('first'), () => void log.push('second')], UserService)
-
-log // ['second', 'first']
-```
-
-Invalid arguments throw a [`ReflectMetadataException`](exceptions.md) with the matching code.
+The method form of the [`decorate`](#decorate) function. Same signatures and behavior.
 
 ### metadata
 
@@ -172,7 +162,7 @@ Invalid arguments throw a [`ReflectMetadataException`](exceptions.md) with the m
 metadata(metadataKey: MetadataKey, metadataValue: MetadataValue): (value: unknown, context: DecoratorContext) => void
 ```
 
-Returns a decorator that stores `metadataValue` under `metadataKey`. See [Decorators](decorators.md#metadata).
+Returns a decorator that stores `metadataValue` under `metadataKey` in this store. See [Decorators](decorators.md#metadata).
 
 ### metadataParam
 
@@ -180,30 +170,62 @@ Returns a decorator that stores `metadataValue` under `metadataKey`. See [Decora
 metadataParam(parameterIndex: number, metadataKey: MetadataKey, metadataValue: MetadataValue): (value: unknown, context: ClassDecoratorContext | ClassMethodDecoratorContext) => void
 ```
 
-Returns a decorator that stores `metadataValue` under `metadataKey` for parameter `parameterIndex` of the constructor or of a method. See [Decorators](decorators.md#metadataparam).
+Returns a decorator that stores `metadataValue` under `metadataKey` for a parameter, in this store. See [Decorators](decorators.md#metadataparam).
+
+## decorate
+
+```ts
+function decorate(decorators: ClassDecorator[], target: Function): Function
+function decorate(decorators: (PropertyDecorator | MethodDecorator)[], target: Object, propertyKey: PropertyKey, attributes?: PropertyDescriptor | null): PropertyDescriptor | undefined
+```
+
+Calls legacy-style decorators as plain functions, from the last to the first. Works without `experimentalDecorators`.
+
+| Form   | Each decorator receives             | A return value other than `null` or `undefined` | Returns              |
+| ------ | ----------------------------------- | ----------------------------------------------- | -------------------- |
+| Class  | the current target                  | must be a function; replaces the target         | the final target     |
+| Member | `(target, propertyKey, descriptor)` | must be an object; replaces the descriptor      | the final descriptor |
+
+The member form is selected when `propertyKey` is not `undefined`. `null` attributes are treated as `undefined`. Invalid arguments throw a [`ReflectMetadataException`](exceptions.md#reflectmetadataerrorcode).
+
+```ts
+import { decorate } from '@esliph/metadata'
+
+const calls: string[] = []
+
+decorate([() => void calls.push('first'), () => void calls.push('second')], UserService)
+
+calls // ['second', 'first']
+```
 
 ## MetadataContainer
 
 ```ts
-class MetadataContainer
+class MetadataContainer {
+  constructor()
+}
 ```
 
-The storage engine. It has the same storage methods as `ReflectMetadata`, with the same behavior, and no decorators. `ReflectMetadata` forwards every storage call to it.
+The storage of a `ReflectMetadata`. It has the storage methods of `ReflectMetadata` (`defineMetadata`, `getMetadata`, `getOwnMetadata`, `hasMetadata`, `hasOwnMetadata`, `getMetadataKeys`, `getOwnMetadataKeys`, `deleteMetadata`), with the same signatures and behavior, and no decorators.
 
 ```ts
+import { MetadataContainer } from '@esliph/metadata'
+
 const container = new MetadataContainer()
 
 container.defineMetadata('role', 'service', UserService)
 container.getMetadata('role', UserService) // 'service'
 ```
 
+It also has `enqueueDecoratorRecord(metadataObject, record)`, which the decorators of `ReflectMetadata` call. See [Storage model](internals/storage-model.md#decorator-records-and-the-drain).
+
 ## Types
 
-| Type             | Definition                 |
-| ---------------- | -------------------------- |
-| `MetadataTarget` | `Function \| Object`       |
-| `MetadataKey`    | `any`                      |
-| `MetadataValue`  | `unknown`                  |
+| Type             | Definition                   |
+| ---------------- | ---------------------------- |
+| `MetadataTarget` | `Function \| Object`         |
+| `MetadataKey`    | `any`                        |
+| `MetadataValue`  | `unknown`                    |
 | `PropertyKey`    | `string \| symbol \| number` |
 
-`PropertyKey` hides the built-in TypeScript `PropertyKey` in modules that import it.
+Importing `PropertyKey` hides the built-in TypeScript `PropertyKey` in the importing module.

@@ -1,10 +1,10 @@
 # How to create custom decorators
 
-This guide shows how to build named decorators on top of `metadata` and `metadataParam`, keep their keys private, restrict where they apply, and accumulate values. It assumes you have used `Reflect.metadata` before; if not, start with [Getting started](../tutorials/getting-started.md).
+This guide shows how to build named decorators on top of `metadata` and `metadataParam`: hide the key, pair each decorator with a reader, limit where a decorator applies and collect values from several decorators.
 
-## Wrap a key in a decorator factory
+## Wrap the key in a decorator factory
 
-Return the decorator that `metadata` creates. The key stays inside the module:
+Return the decorator that `metadata` creates, and keep the key inside the module:
 
 ```ts
 import { Reflect } from '@esliph/metadata'
@@ -16,13 +16,17 @@ export function Route(path: string) {
 }
 ```
 
-For parameters, wrap `metadataParam` the same way:
+For a parameter, wrap `metadataParam` the same way:
 
 ```ts
+import { Reflect } from '@esliph/metadata'
+
 export function Inject(index: number, token: string) {
   return Reflect.metadataParam(index, 'di:inject', token)
 }
 ```
+
+Every decorator that writes to the same store shares its keys. Prefix string keys with a namespace, such as `http:` or `di:`, or use a `Symbol` as the key: two symbols are always different keys, even with the same description.
 
 ## Pair each decorator with a reader
 
@@ -34,30 +38,38 @@ export function getRoute(target: object, method: string | symbol) {
 }
 ```
 
-Pass the prototype to read an instance method, `getRoute(ReportsController.prototype, 'list')`, and the class to read a static method, `getRoute(ReportsController, 'create')`.
+Pass the prototype for an instance method and the class for a static method:
 
-## Choose keys that do not collide
+```ts
+class ReportsController {
+  @Route('/reports')
+  list() {}
 
-- Prefix string keys with a namespace (`http:route`, `di:inject`), because every decorator that writes to the same store shares one key space per location.
-- A `Symbol` key keeps its identity, so two symbols with the same description are different keys. A string key shared with another decorator is the same key.
+  @Route('/reports/new')
+  static create() {}
+}
 
-## Restrict where a decorator applies
+getRoute(ReportsController.prototype, 'list') // '/reports'
+getRoute(ReportsController, 'create') // '/reports/new'
+```
 
-`metadata` accepts any decorator context. To allow only methods, type the wrapper:
+## Limit a decorator to methods
+
+`metadata` accepts every kind of class element. To accept only methods, type the decorator that the factory returns:
 
 ```ts
 export function Route(path: string) {
-  const decorate = Reflect.metadata(ROUTE_KEY, path)
+  const decorator = Reflect.metadata(ROUTE_KEY, path)
 
-  return (method: Function, context: ClassMethodDecoratorContext) => decorate(method, context)
+  return (method: Function, context: ClassMethodDecoratorContext) => decorator(method, context)
 }
 ```
 
-Applying `@Route('/x')` to a field now fails to compile with `TS1240: Unable to resolve signature of property decorator`.
+TypeScript now rejects `@Route('/x')` on a field, an accessor or a class.
 
-## Accumulate values instead of replacing them
+## Collect values from several decorators
 
-`metadata` replaces the value stored under its key. To collect values from several decorators, read the current value and write a new one. On a class decorator, write directly with `defineMetadata`:
+`metadata` replaces the value stored under its key. To collect values, read the current list and write a longer one. In a class decorator, write with `defineMetadata`:
 
 ```ts
 const ROLES_KEY = 'auth:roles'
@@ -72,14 +84,17 @@ export function Roles(...roles: string[]) {
 
 @Roles('admin')
 @Roles('auditor')
-class ReportsController {}
+class AuditController {}
 
-Reflect.getMetadata(ROLES_KEY, ReportsController) // ['auditor', 'admin']
+Reflect.getMetadata(ROLES_KEY, AuditController) // ['auditor', 'admin']
 ```
 
-- Use `getOwnMetadata` to read the current value. `getMetadata` would return the parent's list, and the subclass would copy it into its own.
-- Decorators run from the bottom up, so the lowest decorator adds its values first.
+- Read with `getOwnMetadata`. `getMetadata` returns the list of a parent class, and the subclass would copy it into its own list.
+- Decorators run from the bottom up, so the lowest one adds its values first.
 
-## Use a private store for a library
+To collect values on members, write a class decorator that reads them after the class is defined: see [Read member metadata in a class decorator](read-member-metadata-in-a-class-decorator.md).
 
-If the decorators belong to a library, create a `ReflectMetadata` instance for it instead of writing to the global `Reflect`. See [Isolate metadata in separate stores](isolate-metadata.md).
+## Related
+
+- [Isolate metadata in separate stores](isolate-metadata.md): give the decorators of a library their own store.
+- [Decorators](../reference/decorators.md): where `metadata` and `metadataParam` store their values.

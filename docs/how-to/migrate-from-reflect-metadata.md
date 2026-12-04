@@ -1,12 +1,21 @@
 # How to migrate from reflect-metadata
 
-This guide shows how to move a TypeScript project from `reflect-metadata` and legacy decorators to `@esliph/metadata` and standard decorators. It assumes the project uses `Reflect.defineMetadata`, `Reflect.getMetadata` or `@Reflect.metadata` today.
+This guide moves a TypeScript project from `reflect-metadata` and legacy decorators to `@esliph/metadata` and standard decorators. It assumes the project calls `Reflect.defineMetadata`, `Reflect.getMetadata` or `@Reflect.metadata` today.
 
-The storage operations behave as in `reflect-metadata` 0.2.2: `defineMetadata`, `hasMetadata`, `hasOwnMetadata`, `getMetadata`, `getOwnMetadata`, `getMetadataKeys`, `getOwnMetadataKeys`, `deleteMetadata` and `decorate` return the same results, or both throw a `TypeError`. The differences are listed in step 4.
+The storage operations and `decorate` return the same results as `reflect-metadata` 0.2.2, so calls to them stay as they are. The steps below change what is around them.
 
-## 1. Replace the polyfill import
+## 1. Find the code that needs attention
 
-`reflect-metadata` adds methods to the global `Reflect`. This library does not. Remove the side-effect import and import `Reflect` in every module that uses it:
+Search the project for:
+
+- reads of `design:type`, `design:paramtypes` or `design:returntype` (step 4);
+- parameter decorators, such as `constructor(@Inject() logger: Logger)` (step 4);
+- decorators on private members (`#name`), which the library rejects;
+- class decorators that read member metadata of the class they decorate (step 5).
+
+## 2. Replace the polyfill import
+
+`reflect-metadata` adds methods to the global `Reflect`. This library exports its own `Reflect` and leaves the global one untouched. Remove the side-effect import and import `Reflect` in every module that uses it:
 
 ```ts
 // before
@@ -16,19 +25,17 @@ import 'reflect-metadata'
 import { Reflect } from '@esliph/metadata'
 ```
 
-A module that uses `Reflect.getMetadata` without the import no longer compiles.
+A module that keeps calling `Reflect.getMetadata` without the import fails to compile, which lists every module to change.
 
-Import the library before any decorated class is defined. The import defines `Symbol.metadata` when the runtime lacks it, and the decorators need it.
+Import the library before any decorated class is defined, for example at the top of the entry file.
 
-## 2. Switch to standard decorators
+## 3. Switch to standard decorators
 
-In `tsconfig.json`, remove `experimentalDecorators` and `emitDecoratorMetadata`, or set both to `false`. TypeScript 5.2 or later is required.
+In `tsconfig.json`, remove `experimentalDecorators` and `emitDecoratorMetadata`, or set both to `false`. Use TypeScript 5.2 or later.
 
-Standard decorators do not emit `design:type`, `design:paramtypes` or `design:returntype`. Code that reads them, such as a dependency injector that resolves constructor types, needs explicit metadata instead (step 3).
+## 4. Replace parameter decorators and design types
 
-## 3. Replace parameter decorators
-
-Standard decorators have no parameter decorator. Move each one to the method or class with `metadataParam`, which takes the parameter index:
+Move each parameter decorator to the method, or to the class for a constructor parameter, with `metadataParam` and the parameter position:
 
 ```ts
 // before
@@ -48,37 +55,14 @@ class UserService {
 }
 ```
 
-Reads use the index as the last argument: `Reflect.getMetadata('di:inject', UserService, undefined, 0)`.
+Read them with the position as the last argument: `Reflect.getMetadata('di:inject', UserService, undefined, 0)`.
 
-To replace `design:paramtypes`, store the constructor dependencies yourself, for example as one list on the class:
+Code that resolved constructor types from `design:paramtypes` now reads dependencies the classes declare: see [Inject constructor dependencies](inject-constructor-dependencies.md).
 
-```ts
-@Reflect.metadata('di:deps', [Logger, Database])
-class UserService {
-  constructor(logger: Logger, database: Database) {}
-}
+## 5. Move member reads out of class decorator bodies
 
-function create<T>(type: new (...args: any[]) => T): T {
-  const deps = Reflect.getMetadata('di:deps', type) as Function[]
+A class decorator body no longer sees the member metadata of its own class. Move those reads into `context.addInitializer`: see [Read member metadata in a class decorator](read-member-metadata-in-a-class-decorator.md).
 
-  return new type(...deps.map(resolve))
-}
+## 6. Run the tests
 
-const service = create(UserService)
-```
-
-`resolve` is your container's function that returns an instance for a class.
-
-## 4. Review the differences
-
-| Behavior                       | reflect-metadata                                          | @esliph/metadata                                                                                          |
-| ------------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Global `Reflect`               | `import 'reflect-metadata'` adds the methods              | Exports its own `Reflect`; the global one is untouched                                                    |
-| Decorators                     | Legacy (`experimentalDecorators`), with `design:*` types  | Standard decorators only; no `design:*` metadata                                                          |
-| `decorate`                     | Legacy call shape                                         | Same call shape. It is a plain function call and does not need `experimentalDecorators`                   |
-| Extensions                     | —                                                         | `parameterIndex` as the last argument, `metadataParam`, isolated stores (`new ReflectMetadata()`), `MetadataContainer` export |
-| Errors                         | `TypeError`                                               | `ReflectMetadataException` and subclasses: `TypeError`s with a `code`                                     |
-| Member metadata in a class decorator body | Visible, because member decorators run first    | Not visible yet; read inside `context.addInitializer`. See [Known limitations](../reference/known-limitations.md#member-metadata-is-not-visible-inside-a-class-decorator-body) |
-| Decorator on a private member  | Not applicable                                            | Throws `PRIVATE_MEMBER_UNSUPPORTED`                                                                       |
-
-Search the code for class decorators that read member metadata of the class they decorate, and for decorators on private members, before switching.
+Run the project's tests. Compare any remaining difference with [Differences from reflect-metadata](../reference/differences-from-reflect-metadata.md).

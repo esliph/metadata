@@ -1,19 +1,21 @@
 # Getting started: build a route table with decorators
 
-In this tutorial you will build a small project that marks controller classes with decorators and turns them into a route table. By the end, running the project prints every route, its handler method and its parameter names, all read back from metadata.
+In this tutorial we will build a small Node.js program that marks controller classes with decorators and turns them into a route table. At the end, the program prints every route of two controllers, with the handler method and the names of its parameters, all read back from metadata.
 
-You need Node.js and npm. No previous knowledge of decorators or metadata is needed.
+We need Node.js 22 or later and npm. No previous knowledge of decorators or metadata is needed.
 
 ## 1. Create the project
 
-Create a folder, install the library and TypeScript, and add a `tsconfig.json`:
+Create a folder and install the library and TypeScript:
 
 ```bash
 mkdir routes-demo
 cd routes-demo
 npm init -y
-npm install @esliph/metadata typescript
+npm install @esliph/metadata@3 typescript
 ```
+
+Create `tsconfig.json`:
 
 ```json
 {
@@ -28,7 +30,7 @@ npm install @esliph/metadata typescript
 }
 ```
 
-The library uses standard decorators, the decorator syntax that JavaScript is standardizing. TypeScript enables them by default from version 5.0, and the library needs version 5.2 or later. Do not enable `experimentalDecorators`, which switches TypeScript to its older, incompatible decorators.
+The file does not set `experimentalDecorators`. The library works with the standard decorators that TypeScript uses by default.
 
 Check the compiler version:
 
@@ -38,9 +40,9 @@ npx tsc --version
 
 The version is 5.2 or later.
 
-## 2. Write the decorators
+## 2. Mark a class
 
-Create `src/decorators.ts`. Each function returns a decorator that stores one value under one key:
+Create `src/decorators.ts` with our first decorator. It stores the route prefix of a controller:
 
 ```ts
 import { Reflect } from '@esliph/metadata'
@@ -48,7 +50,57 @@ import { Reflect } from '@esliph/metadata'
 export function Controller(prefix: string) {
   return Reflect.metadata('http:prefix', prefix)
 }
+```
 
+`Reflect` is the library's metadata store, imported from `@esliph/metadata`.
+
+Create `src/users.controller.ts` and apply the decorator:
+
+```ts
+import { Controller } from './decorators'
+
+@Controller('/users')
+export class UsersController {
+  list() {
+    return ['ada', 'linus']
+  }
+
+  find(id: string) {
+    return `user ${id}`
+  }
+}
+```
+
+Create `src/main.ts`, which reads the prefix back:
+
+```ts
+import { Reflect } from '@esliph/metadata'
+
+import { UsersController } from './users.controller'
+
+console.log(Reflect.getMetadata('http:prefix', UsersController))
+```
+
+Compile and run:
+
+```bash
+npx tsc
+node dist/main.js
+```
+
+The output is:
+
+```
+/users
+```
+
+The program never creates a `UsersController`. The value was stored when the class was defined.
+
+## 3. Mark the methods and a parameter
+
+Add two decorators to `src/decorators.ts`, below `Controller`:
+
+```ts
 export function Get(path: string) {
   return Reflect.metadata('http:get', path)
 }
@@ -58,11 +110,9 @@ export function Param(index: number, name: string) {
 }
 ```
 
-`Reflect` here is the library's global store, not the native `Reflect` object.
+`Get` stores the path of a route. `Param` names a parameter of a method: the first argument is the position of the parameter, starting at `0`.
 
-## 3. Decorate a controller
-
-Create `src/users.controller.ts`:
+Apply them in `src/users.controller.ts`:
 
 ```ts
 import { Controller, Get, Param } from './decorators'
@@ -82,30 +132,14 @@ export class UsersController {
 }
 ```
 
-`@Param(0, 'id')` sits on the method and names its first parameter.
-
-## 4. Read the metadata
-
-Create `src/main.ts`:
+Add two lines to `src/main.ts`:
 
 ```ts
-import { Reflect } from '@esliph/metadata'
-
-import { UsersController } from './users.controller'
-
-console.log(Reflect.getMetadata('http:prefix', UsersController))
 console.log(Reflect.getMetadata('http:get', UsersController.prototype, 'find'))
 console.log(Reflect.getMetadata('http:param', UsersController.prototype, 'find', 0))
 ```
 
-Compile and run:
-
-```bash
-npx tsc
-node dist/main.js
-```
-
-The output is:
+Compile and run again. The output is:
 
 ```
 /users
@@ -113,13 +147,11 @@ The output is:
 id
 ```
 
-The program never creates a `UsersController` instance. The decorators record their metadata when the class is defined.
+Method metadata is read from `UsersController.prototype` with the method name. Parameter metadata adds the parameter position as the last argument.
 
-The class metadata lives on the class. The member metadata lives on `UsersController.prototype` under the member name. The parameter metadata lives in the same place, with the parameter index as the last argument.
+## 4. Build the route table
 
-## 5. Build the route table
-
-Create `src/routes.ts`. It reads the prefix from the class, walks the methods of its prototype and keeps the ones that have a route:
+Create `src/routes.ts`. It reads the prefix of a controller, goes through the methods of its prototype and keeps the methods that have a path:
 
 ```ts
 import { Reflect } from '@esliph/metadata'
@@ -136,7 +168,6 @@ export function buildRoutes(controller: Function): Route[] {
     if (path === undefined) continue
 
     const params = Array.from({ length: prototype[method].length }, (_, index) => Reflect.getMetadata('http:param', prototype, method, index) as string)
-
     routes.push({ path: prefix + path, method, params })
   }
 
@@ -144,7 +175,7 @@ export function buildRoutes(controller: Function): Route[] {
 }
 ```
 
-Replace `src/main.ts`:
+Replace the content of `src/main.ts`:
 
 ```ts
 import { buildRoutes } from './routes'
@@ -162,12 +193,52 @@ Compile and run. The output is:
 ]
 ```
 
-## What you built
+## 5. Add a second controller
 
-You wrote three decorators, attached metadata to a class, its methods and a method parameter, and read all of it back to build a route table, without creating an instance.
+Create `src/health.controller.ts`:
+
+```ts
+import { Controller, Get } from './decorators'
+
+@Controller('/health')
+export class HealthController {
+  @Get('/')
+  check() {
+    return 'ok'
+  }
+}
+```
+
+Replace the content of `src/main.ts` once more:
+
+```ts
+import { HealthController } from './health.controller'
+import { buildRoutes } from './routes'
+import { UsersController } from './users.controller'
+
+for (const controller of [UsersController, HealthController]) {
+  console.log(buildRoutes(controller))
+}
+```
+
+Compile and run. The output is:
+
+```
+[
+  { path: '/users/', method: 'list', params: [] },
+  { path: '/users/:id', method: 'find', params: [ 'id' ] }
+]
+[ { path: '/health/', method: 'check', params: [] } ]
+```
+
+`buildRoutes` did not change. The new controller carries its routes in its own metadata.
+
+## What we built
+
+We wrote three decorators and used them on two controllers: on the class, on its methods and on a method parameter. Then we read all of it back to build a route table, without creating an instance.
 
 ## Next steps
 
-- [Create custom decorators](../how-to/create-custom-decorators.md): typed helpers that write and read their own keys.
-- [Metadata locations](../reference/metadata-locations.md): every combination of `target`, `propertyKey` and `parameterIndex`.
-- [Decorators and initializers](../explanation/decorators-and-initializers.md): how decorators record their metadata at class definition.
+- [Create custom decorators](../how-to/create-custom-decorators.md): pair each decorator with a reader and accumulate values.
+- [Metadata locations](../reference/metadata-locations.md): where each kind of metadata is stored and how to read it.
+- [About decorator metadata](../explanation/decorator-metadata.md): why the metadata exists before any instance.

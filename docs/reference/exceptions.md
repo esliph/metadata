@@ -8,7 +8,7 @@ class ReflectMetadataException extends TypeError {
 }
 ```
 
-Base class of the library's exceptions. It extends `TypeError`, so `error instanceof TypeError` holds wherever `reflect-metadata` throws a `TypeError`. Every exception the library throws carries a `code`. Dispatch on `code`: `decorate` and the decorators throw `ReflectMetadataException` itself, with no subclass per code.
+Base class of every error that the library throws. `error instanceof TypeError` is `true`. `code` identifies the error. Every code except `TARGET_METADATA_INVALID` is thrown as an instance of this class.
 
 ## InvalidTargetReflectMetadataException
 
@@ -16,22 +16,13 @@ Base class of the library's exceptions. It extends `TypeError`, so `error instan
 class InvalidTargetReflectMetadataException extends ReflectMetadataException
 ```
 
-| Property  | Value                                                                                           |
-| --------- | ----------------------------------------------------------------------------------------------- |
-| `code`    | `ReflectMetadataErrorCode.TARGET_METADATA_INVALID`                                              |
-| `message` | `The target must be a "function (class)" or an "object", but a "<typeof target>" was received.` |
+Thrown when a target is not valid ([Valid targets](metadata-locations.md#valid-targets)).
 
-Thrown when `target` is not a valid target. The valid targets are listed in [Metadata locations](metadata-locations.md#valid-targets).
-
-```ts
-import { InvalidTargetReflectMetadataException, Reflect } from '@esliph/metadata'
-
-try {
-  Reflect.defineMetadata('key', 'value', 1 as any)
-} catch (error) {
-  error instanceof InvalidTargetReflectMetadataException // true
-}
-```
+| Property  | Value                                                                                                                           |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `code`    | `ReflectMetadataErrorCode.TARGET_METADATA_INVALID`                                                                              |
+| `message` | Storage methods: `The target must be a "function (class)" or an "object", but a "<typeof target>" was received.`                |
+|           | Class form of `decorate`: `The target of a class decorator must be a "function (class)", but a "<typeof target>" was received.` |
 
 ## ReflectMetadataErrorCode
 
@@ -47,12 +38,12 @@ enum ReflectMetadataErrorCode {
 }
 ```
 
-| Member                            | Thrown when                                                                                                                       |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `TARGET_METADATA_INVALID`         | A storage method or `decorate` receives a target that is not an object or function (`decorate`'s class form needs a function).    |
-| `DECORATORS_INVALID`              | The first argument of `decorate` is not an array.                                                                                 |
-| `DECORATOR_ATTRIBUTES_INVALID`    | The `attributes` argument of `decorate` is not an object, `null` or `undefined`.                                                  |
-| `CLASS_DECORATOR_RESULT_INVALID`  | A decorator applied by `decorate`'s class form returns a value that is not `null`, `undefined` or a function.                     |
-| `MEMBER_DECORATOR_RESULT_INVALID` | A decorator applied by `decorate`'s member form returns a value that is not `null`, `undefined` or an object.                     |
-| `DECORATOR_METADATA_UNAVAILABLE`  | A member decorator runs with `context.metadata` undefined. Import `@esliph/metadata` before the decorated class is defined.       |
-| `PRIVATE_MEMBER_UNSUPPORTED`      | `metadata` or `metadataParam` decorates a private member (`#name`).                                                               |
+| Code                              | Class                                   | Thrown when                                                                                                                    |
+| --------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `TARGET_METADATA_INVALID`         | `InvalidTargetReflectMetadataException` | A storage method receives an invalid target, or `decorate` receives one. The class form of `decorate` accepts only a function. |
+| `DECORATORS_INVALID`              | `ReflectMetadataException`              | The first argument of `decorate` is not an array.                                                                              |
+| `DECORATOR_ATTRIBUTES_INVALID`    | `ReflectMetadataException`              | The `attributes` argument of `decorate` is not an object, `null` or `undefined`.                                               |
+| `CLASS_DECORATOR_RESULT_INVALID`  | `ReflectMetadataException`              | A decorator called by the class form of `decorate` returns a value that is not a function, `null` or `undefined`.              |
+| `MEMBER_DECORATOR_RESULT_INVALID` | `ReflectMetadataException`              | A decorator called by the member form of `decorate` returns a value that is not an object, `null` or `undefined`.              |
+| `DECORATOR_METADATA_UNAVAILABLE`  | `ReflectMetadataException`              | `metadata` or `metadataParam` decorates a member while `context.metadata` is `undefined`.                                      |
+| `PRIVATE_MEMBER_UNSUPPORTED`      | `ReflectMetadataException`              | `metadata` or `metadataParam` decorates a private member (`#name`).                                                            |

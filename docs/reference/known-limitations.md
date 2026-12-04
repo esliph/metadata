@@ -1,19 +1,19 @@
 # Known limitations
 
-Current behaviors that differ from what most users expect. Each section gives the behavior, an example and a workaround. The examples import the library's store with `import { Reflect } from '@esliph/metadata'`.
+Behaviors that differ from what most users expect. Each section gives the behavior, an example and a workaround. The examples use `import { Reflect } from '@esliph/metadata'`.
 
 ## Member metadata is not visible inside a class decorator body
 
-A member decorator records its metadata when the class is defined, and the store copies it the first time something touches the class. A class decorator body runs before the compiler attaches `Symbol.metadata` to the class, so the records are not reachable yet. A read there returns what `reflect-metadata` would return before the member decorators ran, and `deleteMetadata` of a pending key returns `false`.
+Inside the body of a class decorator, reads of the member metadata of the same class return what they would return without the member decorators, and `deleteMetadata` of that metadata returns `false`. A `defineMetadata` or `deleteMetadata` call made there still takes precedence over the member decorator's value once the class is defined.
 
 ```ts
-const log: unknown[] = []
+const seen: unknown[] = []
 
 function inspect(value: any, context: ClassDecoratorContext) {
-  log.push(Reflect.getMetadata('column', value.prototype, 'name')) // undefined
+  seen.push(Reflect.getMetadata('column', value.prototype, 'name'))
 
   context.addInitializer(function (this: any) {
-    log.push(Reflect.getMetadata('column', this.prototype, 'name')) // 'user_name'
+    seen.push(Reflect.getMetadata('column', this.prototype, 'name'))
   })
 }
 
@@ -22,18 +22,20 @@ class User {
   @Reflect.metadata('column', 'user_name')
   name = ''
 }
+
+seen // [undefined, 'user_name']
 ```
 
-An explicit `defineMetadata` or `deleteMetadata` made inside the class decorator body still wins over the member decorator's value after the class is defined.
+**Workaround:** read inside `context.addInitializer`, as in [Read member metadata in a class decorator](../how-to/read-member-metadata-in-a-class-decorator.md).
 
-**Workaround:** read inside `context.addInitializer`, which runs after the class definition completes.
+**Cause:** [The class decorator body runs too early](../explanation/decorator-metadata.md#the-class-decorator-body-runs-too-early).
 
 ## A class decorator that returns an unrelated class drops class metadata written to the original
 
-Member metadata follows the final class a class decorator returns. Class metadata written to the original class stays on the original. A replacement that is a subclass of the original sees that metadata through its prototype chain. A wrapper function, a `Proxy` or an unrelated class does not.
+Class metadata written to the original class stays on the original. Member metadata follows the class that the class decorator returns. A returned subclass of the original reads the class metadata through its prototype chain. An unrelated class, a wrapper function or a `Proxy` does not.
 
 ```ts
-const replace = (_value: any): any => class Unrelated {}
+const replace = (_value: any, _context: ClassDecoratorContext): any => class Unrelated {}
 
 @replace
 @Reflect.metadata('role', 'service')
@@ -42,18 +44,18 @@ class Original {}
 Reflect.getMetadata('role', Original) // undefined
 ```
 
-The class name `Original` now refers to `Unrelated`, which has no metadata. `reflect-metadata` behaves the same way, because the metadata stays on the first class.
+The name `Original` refers to `Unrelated`, which has no metadata. `reflect-metadata` returns the same result.
 
-**Workaround:** put the `metadata` decorator above the decorator that replaces the class, so it runs after the replacement. Or make the replacement a subclass (`class extends value {}`).
+**Workaround:** put the `metadata` decorator above the decorator that replaces the class, so it writes to the replacement. Or return a subclass: `class extends value {}`.
 
 ## A decorated class created inside a class decorator loses its member metadata
 
-A class decorator can return a class that has its own member decorators. The compiler then attaches the metadata object of the original class to the returned class, and the records of the returned class are not reachable any more. Reading them returns `undefined`.
+When a class decorator returns a new class that has member decorators of its own, the member metadata of the new class cannot be read.
 
 ```ts
 let created: any
 
-const wrap = (value: any): any =>
+const wrap = (value: any, _context: ClassDecoratorContext): any =>
   (created = class extends value {
     @Reflect.metadata('flag', true)
     member() {}
@@ -65,5 +67,6 @@ class Original {}
 Reflect.getMetadata('flag', created.prototype, 'member') // undefined
 ```
 
-**Workaround:** define the decorated class outside the class decorator, or write the metadata with `defineMetadata` inside it.
+**Workaround:** define the decorated class outside the class decorator, or write its metadata with `defineMetadata` inside the class decorator.
 
+**Cause:** the compiler replaces the `Symbol.metadata` of the returned class with the one of the original class, and the records of the returned class are lost with it. See [About decorator metadata](../explanation/decorator-metadata.md#member-decorators-leave-records-on-the-class).

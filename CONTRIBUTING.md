@@ -22,6 +22,8 @@ Report a security vulnerability as described in [SECURITY.md](SECURITY.md). Do n
 npm ci
 ```
 
+[Architecture overview](docs/explanation/architecture/overview.md) describes the source layout and the test suites.
+
 ## Run the checks
 
 Run each command on its own line, in this order:
@@ -34,9 +36,19 @@ npm run build
 npm run check:package
 ```
 
-CI runs the same checks on Node 22 and 24.
+CI runs the same checks on Node 22 and 24 for every pull request and push to `master`.
 
-[Develop the library](docs/how-to/develop-the-library.md) shows how to run a single test, read the coverage report and understand the build.
+- Vitest does not check types, so the `tsc` line is required.
+- `npx vitest run` writes the coverage report to `reports/tests/coverage`.
+- `npm run check:package` needs the output of `npm run build`. It checks the manifest and the packed files, then installs the package in a temporary project that compiles and requires it.
+
+To run one file or one test without coverage:
+
+```bash
+npx vitest run tests/public/decorator.spec.ts -t "class decorator" --coverage.enabled=false
+```
+
+`npm test` runs Vitest in watch mode.
 
 ## Keep parity with `reflect-metadata`
 
@@ -46,9 +58,11 @@ The `reflect-metadata` store is process-global. In a parity test, create the met
 
 ## Update the documentation
 
-A change of behavior updates the matching pages in `docs/reference`, and the README when the behavior appears there.
+The documentation is in English and follows [Diátaxis](docs/README.md).
 
-A new limitation goes to [Known limitations](docs/reference/known-limitations.md).
+- A change of behavior updates the matching pages in `docs/reference`, and the README when the behavior appears there.
+- A new limitation goes to [Known limitations](docs/reference/known-limitations.md).
+- A new task that users perform gets a page in `docs/how-to`.
 
 ## Write commit messages
 
@@ -67,6 +81,16 @@ Examples:
 2. Keep one topic in each pull request.
 3. Link the issue the pull request closes.
 4. Fill in the pull request template.
+
+## Release
+
+For maintainers.
+
+1. Update `version` in `package.json` and commit.
+2. Run the checks above.
+3. Publish a GitHub release whose tag is the version, for example `3.0.0`.
+
+Publishing the release starts `.github/workflows/publish.yml`. On Node 24 it runs `npm ci`, the checks and `npm publish`, with the `NPM_TOKEN` secret.
 
 ## License
 

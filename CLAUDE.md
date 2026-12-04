@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `@esliph/metadata`: a TypeScript library, with no runtime dependencies, that reads and writes metadata on classes, members and parameters. It replaces `reflect-metadata`.
 
-The documentation is in English: `README.md` and the `docs/` folder, organized with the Diátaxis model (`tutorials/`, `how-to/`, `reference/`, `explanation/`). The architecture lives in `docs/explanation/architecture/`. A behavior change updates the pages in `docs/reference/` (and the README, if the behavior appears there). A new limitation goes to `docs/reference/known-limitations.md`.
+The documentation is in English: `README.md` and the `docs/` folder, organized with the Diátaxis model (`tutorials/`, `how-to/`, `reference/`, `explanation/`). The architecture lives in `docs/explanation/architecture/`, the storage model in `docs/reference/internals/storage-model.md` and the contributor workflow in `CONTRIBUTING.md`. A behavior change updates the pages in `docs/reference/` (and the README, if the behavior appears there). A new limitation goes to `docs/reference/known-limitations.md`.
 
 ## Commands
 

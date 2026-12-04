@@ -1,60 +1,59 @@
 # Metadata locations
 
-A location is the place where one value is stored for one key. The library derives it from `target`, `propertyKey` and `parameterIndex`. It uses `target` exactly as given: it never replaces a class, prototype or instance with another object.
+A location holds the metadata of one object, one member of that object or one parameter. `target`, `propertyKey` and `parameterIndex` select it. `target` is used as given: a class, its prototype and an instance are three different objects with separate metadata.
 
 ## Location table
 
-| `target`            | `propertyKey` | `parameterIndex` | Location                                                      |
-| ------------------- | ------------- | ---------------- | ------------------------------------------------------------- |
-| Any object          | —             | —                | The object itself                                             |
-| Any object          | member name   | —                | Member of that object                                         |
-| Any object          | —             | `n`              | Constructor parameter `n` of that object (a class, normally)  |
-| Any object          | member name   | `n`              | Parameter `n` of the member of that object                    |
+| `target`  | `propertyKey` | `parameterIndex` | Location                                      |
+| --------- | ------------- | ---------------- | --------------------------------------------- |
+| An object | —             | —                | The object                                    |
+| An object | member name   | —                | A member of the object                        |
+| An object | —             | `n`              | Parameter `n` of the object, as a constructor |
+| An object | member name   | `n`              | Parameter `n` of a member of the object       |
 
-`propertyKey` goes through `ToPropertyKey`: a symbol stays a symbol, any other value becomes a string. `1` and `'1'` are the same member. Two symbols with the same description are different members.
+Each location has its own keys. The metadata of an object, of its members and of their parameters never mix.
 
-Each location holds its own keys. Member and parameter locations of one object never collide with each other or with the object's own metadata.
+`propertyKey` is converted like a computed property name: a symbol stays a symbol, any other value becomes a string. `1` and `'1'` name the same member. Two symbols with the same description name different members.
 
-## Common targets
+## Common calls
 
-| What you want                | Call                                       |
-| ---------------------------- | ------------------------------------------ |
-| Class metadata               | `(key, Class)`                             |
-| Instance method or field     | `(key, Class.prototype, 'name')`           |
-| Static method or field       | `(key, Class, 'name')`                     |
-| Constructor parameter        | `(key, Class, undefined, n)`               |
-| Method parameter             | `(key, Class.prototype, 'name', n)`        |
-| Metadata of one instance     | `(key, instance)` or `(key, instance, 'name')` |
+| Metadata of                  | Arguments                                      |
+| ---------------------------- | ---------------------------------------------- |
+| A class                      | `(key, Class)`                                 |
+| An instance method or field  | `(key, Class.prototype, 'name')`               |
+| A static method or field     | `(key, Class, 'name')`                         |
+| A constructor parameter      | `(key, Class, undefined, n)`                   |
+| An instance method parameter | `(key, Class.prototype, 'name', n)`            |
+| A static method parameter    | `(key, Class, 'name', n)`                      |
+| One instance                 | `(key, instance)` or `(key, instance, 'name')` |
 
-## Separate locations
+## Calls that select different locations
 
-These calls look alike and are all different:
+| Call                      | Different from                              |
+| ------------------------- | ------------------------------------------- |
+| `(key, instance)`         | `(key, Class)` and `(key, Class.prototype)` |
+| `(key, Class, 'name')`    | `(key, Class.prototype, 'name')`            |
+| `(key, Class, 'name')`    | `(key, Class)`                              |
+| `(key, Class, 'name', 0)` | `(key, Class, 'name')`                      |
 
-| Call                       | Not the same as                                                                                          |
-| -------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `(key, instance)`          | `(key, Class)` and `(key, Class.prototype)`. A value on the instance is not visible from the class.      |
-| `(key, Class, 'name')`     | `(key, Class.prototype, 'name')`. Static and instance members with the same name are separate.           |
-| `(key, Class, 'name')`     | `(key, Class)`                                                                                           |
-| `(key, Class, 'name', 0)`  | `(key, Class, 'name')`                                                                                   |
+## Prototype chain
 
-## Inheritance
+`getMetadata`, `hasMetadata` and `getMetadataKeys` read the location on the target and then the same location on each level of its prototype chain:
 
-`getMetadata`, `hasMetadata` and `getMetadataKeys` start at the target and follow the prototype chain until the end:
+| Target    | Levels, in order                                        |
+| --------- | ------------------------------------------------------- |
+| Class     | `Sub`, `Base`, `Function.prototype`, `Object.prototype` |
+| Prototype | `Sub.prototype`, `Base.prototype`, `Object.prototype`   |
+| Instance  | the instance, `Class.prototype`, the parent prototypes  |
 
-| Target                    | Lookup order                                                          |
-| ------------------------- | --------------------------------------------------------------------- |
-| Class                     | `Sub`, `Base`, `Function.prototype`, `Object.prototype`               |
-| Prototype                 | `Sub.prototype`, `Base.prototype`, `Object.prototype`                 |
-| Instance                  | The instance, `Class.prototype`, parent prototypes                    |
-
-A key is present when it is stored, even with the value `undefined`. `getMetadata` and `hasMetadata` stop at the first level where the key is present, so an own `undefined` hides the parent's value.
-
-For an ES5-style subclass, whose constructor does not inherit from its parent through `Object.setPrototypeOf`, the walk follows the `constructor` of its `prototype`'s prototype, as `reflect-metadata` does.
+The next level is `Object.getPrototypeOf(level)`, except for an ES5-style subclass constructor: a function whose prototype is `Function.prototype` while its `prototype` object inherits from another class's `prototype`. Its next level is the `constructor` of that inherited object.
 
 `getOwnMetadata`, `hasOwnMetadata`, `getOwnMetadataKeys`, `defineMetadata` and `deleteMetadata` use only the target.
 
 ## Valid targets
 
-Valid: any object (`typeof` is `'object'` and not `null`) and any function. That includes classes, arrow, `async`, generator and bound functions, instances, prototypes, arrays, `Date`, `Map`, frozen objects, object literals, `Object.create(null)` and `Function.prototype`.
+| Valid                                                                                                                                                                                                                              | Invalid                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Any object that is not `null` and any function: classes, arrow, `async`, generator and bound functions, instances, prototypes, arrays, `Date`, `Map`, frozen objects, object literals, `Object.create(null)`, `Function.prototype` | `null`, `undefined`, booleans, numbers, strings, symbols, bigints |
 
-Invalid: `null`, `undefined`, booleans, numbers, strings, symbols and bigints. An invalid target throws [`InvalidTargetReflectMetadataException`](exceptions.md).
+An invalid target throws [`InvalidTargetReflectMetadataException`](exceptions.md#invalidtargetreflectmetadataexception).

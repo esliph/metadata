@@ -1,29 +1,12 @@
 # How to isolate metadata in separate stores
 
-This guide shows how to keep metadata out of the global `Reflect` store: for a library that owns its keys, and for tests that must not share state. It assumes you know `defineMetadata` and `getMetadata`.
+This guide shows how to keep metadata out of the global `Reflect` store: for a library that owns its keys, and for tests that must not share state.
 
-Every `ReflectMetadata` object is a separate store. Metadata written through one store is invisible to every other store, including the global `Reflect`.
-
-## Create a store
-
-```ts
-import { Reflect, ReflectMetadata } from '@esliph/metadata'
-
-const store = new ReflectMetadata()
-
-class UserService {}
-
-store.defineMetadata('scope', 'local', UserService)
-
-store.getMetadata('scope', UserService) // 'local'
-Reflect.hasMetadata('scope', UserService) // false
-```
-
-The store has the full API: `defineMetadata`, `getMetadata`, `getOwnMetadata`, `hasMetadata`, `hasOwnMetadata`, `getMetadataKeys`, `getOwnMetadataKeys`, `deleteMetadata`, `decorate`, `metadata` and `metadataParam`.
+Every `new ReflectMetadata()` is a store with the full API, and no other store sees what it holds. Keep the global `Reflect` when one package writes metadata that another package reads.
 
 ## Give a library its own store
 
-Create the store in one module and export only decorators and readers bound to it:
+Create the store in one module and export only the decorators and readers that use it:
 
 ```ts
 import { ReflectMetadata } from '@esliph/metadata'
@@ -39,11 +22,21 @@ export function getTable(target: object) {
 }
 ```
 
-A decorator writes to the store that created it. Read with the same store: `Reflect.getMetadata('orm:table', User)` returns `undefined` for a class decorated with `@Entity`.
+A decorator writes to the store that created it, so read with the same store:
 
-## Isolate tests
+```ts
+import { Reflect } from '@esliph/metadata'
 
-Create a new store before each test, and declare the decorated classes inside the test, after the store exists:
+@Entity('users')
+class User {}
+
+getTable(User) // 'users'
+Reflect.getMetadata('orm:table', User) // undefined
+```
+
+## Start each test with an empty store
+
+Create a store before each test, and declare the decorated classes inside the test, after the store exists:
 
 ```ts
 import { beforeEach, expect, test } from 'vitest'
@@ -64,10 +57,10 @@ test('reads class metadata', () => {
 })
 ```
 
-- A store has no method that clears it. A new store is the only way to start empty.
-- A class declared at module level is decorated once, with the store that existed at that moment. Declare it inside the test to bind it to the current store.
-- Code under test that imports the global `Reflect` keeps writing to the global store. Declare a new class in each test so that tests do not see each other's metadata.
+- A store cannot be cleared. A new store is the only way to start empty.
+- A class declared at module level is decorated once, with the store that existed at that moment.
+- Code under test that imports the global `Reflect` keeps writing to the global store. Declare new classes in each test so that tests do not read each other's metadata.
 
-## When to keep the global store
+## Related
 
-Use the global `Reflect` when metadata must be shared across packages, for example when one library writes metadata that application code or another library reads.
+- [API](../reference/api.md#reflectmetadata): the methods of a store.
